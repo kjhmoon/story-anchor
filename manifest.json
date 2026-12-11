@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Story Anchor for zeta",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "description": "Keep the memories that matter.",
   "permissions": ["storage"],
   "content_scripts": [

@@ -26,6 +26,7 @@ const toast = document.createElement('div');
 let pressedAt = null; // 마우스를 누른 위치
 let toastTimer;
 let markTimer = null;
+let frameRoomId = null; // 이 iframe이 처음 확인한 방
 
 // ---------- 채팅방 ID ----------
 
@@ -52,6 +53,14 @@ function requestRoomId() {
     window.addEventListener('message', onMessage);
     window.parent.postMessage({ type: 'story-anchor:room-request', requestId }, HOST_ORIGIN);
   });
+}
+
+// 제타는 방마다 채팅 iframe을 새로 만들기 때문에, 처음 확인한 방에 고정한다.
+// 주소는 다른 방으로 바뀌었는데 이 화면이 남아 있는 동안에는 null이라서 저장도 삽입도 하지 않는다.
+async function frameRoom() {
+  const roomId = await requestRoomId();
+  frameRoomId ??= roomId;
+  return roomId === frameRoomId ? roomId : null;
 }
 
 // ---------- 저장 단위 ----------
@@ -112,7 +121,7 @@ async function saveClickedUnit(event) {
   const line = clickedUnit(event.target)?.line;
   if (!line) return;
 
-  const roomId = await requestRoomId();
+  const roomId = await frameRoom();
   if (!roomId) {
     showToast('채팅방을 확인할 수 없어 저장할 수 없어요.');
     return;
@@ -131,7 +140,7 @@ async function saveClickedUnit(event) {
 // ---------- 저장 표시 ----------
 
 async function markSaved() {
-  const roomId = await requestRoomId();
+  const roomId = await frameRoom();
   const memories = roomId ? await loadMemories(roomId) : [];
   const saved = new Set(memories.map((memory) => memory.sourceText));
 
@@ -154,9 +163,9 @@ function scheduleMark() {
 // ---------- 입력창 삽입 ----------
 
 // 결과 이름을 돌려준다. 안내 문구는 패널이 정한다.
-async function insertContext() {
-  const roomId = await requestRoomId();
-  if (!roomId) return 'no-room';
+async function insertContext(panelRoomId) {
+  const roomId = await frameRoom();
+  if (!roomId || roomId !== panelRoomId) return 'no-room'; // 패널이 다른 방을 보여주고 있으면 넣지 않는다.
 
   const context = buildContext(await loadMemories(roomId));
   const input = document.querySelector(CHAT_INPUT);
@@ -184,8 +193,9 @@ window.addEventListener('message', async (event) => {
   if (event.source !== window.parent || event.origin !== HOST_ORIGIN) return;
   if (event.data?.type !== 'story-anchor:insert') return;
 
-  const result = await insertContext().catch(() => 'storage-error');
-  window.parent.postMessage({ type: 'story-anchor:insert-result', result }, HOST_ORIGIN);
+  const { requestId, roomId } = event.data;
+  const result = await insertContext(roomId).catch(() => 'storage-error');
+  window.parent.postMessage({ type: 'story-anchor:insert-result', requestId, result }, HOST_ORIGIN);
 });
 
 // ---------- UI와 이벤트 ----------

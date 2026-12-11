@@ -11,14 +11,14 @@ const INSERT_MESSAGES = {
   empty: '선택한 기억이 없어요.',
   duplicate: '입력창에 이미 기억 블록이 있어요.',
   'too-long': '입력 글자 수 제한을 넘어서 추가하지 않았어요.',
-  'no-room': '채팅방을 확인할 수 없어요.',
+  'no-room': '채팅방이 바뀌었거나 확인되지 않아 넣지 않았어요.',
   'storage-error': '기억을 불러오지 못했어요. 페이지를 새로고침해 주세요.',
 };
 
 let roomId = null;
 let isOpen = window.innerWidth >= WIDE_SCREEN;
 let editing = null; // { id, draft }
-let insertTimer;
+let pending = null; // 응답을 기다리는 삽입 요청 { requestId, roomId, timer, timedOut }
 
 // ---------- 화면 뼈대 ----------
 
@@ -165,18 +165,32 @@ function sendToFrame(message) {
 }
 
 function requestInsert() {
+  if (pending && !pending.timedOut) return; // 연속으로 누른 경우
+
+  const request = { requestId: crypto.randomUUID(), roomId };
+  pending = request;
   showStatus('');
-  clearTimeout(insertTimer);
-  insertTimer = setTimeout(copyToClipboard, FRAME_TIMEOUT_MS); // 채팅창이 응답하지 않을 때
-  sendToFrame({ type: 'story-anchor:insert' });
+  request.timer = setTimeout(() => {
+    request.timedOut = true; // 채팅창이 응답하지 않을 때. 늦게 온 응답은 계속 받는다.
+    copyToClipboard(request.roomId);
+  }, FRAME_TIMEOUT_MS);
+  sendToFrame({ type: 'story-anchor:insert', requestId: request.requestId, roomId: request.roomId });
+}
+
+function cancelInsert() {
+  clearTimeout(pending?.timer);
+  pending = null;
 }
 
 // 입력창에 넣지 못했을 때만 쓴다. 삽입으로 취급하지 않는다.
-async function copyToClipboard() {
+async function copyToClipboard(requestedRoomId) {
   try {
-    const context = buildContext(await loadMemories(roomId));
-    const { prefix } = planInsertion('', context, Infinity); // 입력창에 넣는 것과 같은 형식
-    await navigator.clipboard.writeText(prefix);
+    const context = buildContext(await loadMemories(requestedRoomId));
+    if (requestedRoomId !== currentRoomId()) return; // 그 사이에 방이 바뀌었으면 복사하지 않는다.
+
+    const plan = planInsertion('', context, Infinity); // 입력창에 넣는 것과 같은 형식
+    if (!plan.ok) return showStatus(INSERT_MESSAGES.empty);
+    await navigator.clipboard.writeText(plan.prefix);
     showStatus('입력창에 넣지 못해 클립보드에 복사했어요.');
   } catch {
     showStatus('입력창에 넣지 못했고 복사도 실패했어요.');
@@ -188,9 +202,11 @@ window.addEventListener('message', (event) => {
   if (event.source !== document.querySelector(CHAT_FRAME)?.contentWindow) return;
 
   if (event.data?.type !== 'story-anchor:insert-result') return;
+  if (!pending || event.data.requestId !== pending.requestId) return; // 취소했거나 이전 요청의 응답
 
-  clearTimeout(insertTimer);
-  if (event.data.result === 'no-input') copyToClipboard();
+  const requestedRoomId = pending.roomId;
+  cancelInsert();
+  if (event.data.result === 'no-input') copyToClipboard(requestedRoomId);
   else showStatus(INSERT_MESSAGES[event.data.result] ?? '');
 });
 
@@ -205,6 +221,7 @@ function syncRoom() {
 
   roomId = next;
   editing = null;
+  cancelInsert();
   showStatus('');
   host.hidden = roomId === null;
   updateView();
