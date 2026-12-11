@@ -1,0 +1,30 @@
+{
+  "manifest_version": 3,
+  "name": "Story Anchor for zeta",
+  "version": "0.6.0",
+  "description": "Keep the memories that matter.",
+  "permissions": ["storage"],
+  "content_scripts": [
+    {
+      "matches": ["https://zeta-ai.io/*"],
+      "js": ["src/bridge.js"],
+      "run_at": "document_start"
+    },
+    {
+      "matches": ["https://zeta-ai.io/*"],
+      "js": ["src/storage.js", "src/prompt.js", "src/panel.js"]
+    },
+    {
+      "matches": ["https://frame.pingpong.ai/v2/index.html*"],
+      "all_frames": true,
+      "js": ["src/storage.js", "src/prompt.js", "src/content.js"],
+      "css": ["src/styles.css"]
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": ["src/panel.css"],
+      "matches": ["https://zeta-ai.io/*"]
+    }
+  ]
+}

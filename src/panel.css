@@ -1,0 +1,130 @@
+/* 상위 페이지의 closed Shadow DOM 안에서만 적용된다. */
+:host {
+  all: initial;
+}
+
+:host([hidden]),
+[hidden] {
+  display: none !important;
+}
+
+aside,
+.launcher {
+  position: fixed;
+  top: 72px;
+  right: 16px;
+  z-index: 2147483647;
+  box-sizing: border-box;
+  border: 1px solid #3a3a40;
+  border-radius: 12px;
+  background: #1f1f23;
+  color: #fff;
+  font: 13px/1.5 sans-serif;
+}
+
+aside {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 300px;
+  max-height: calc(100vh - 96px);
+  padding: 12px;
+}
+
+header,
+.actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.actions {
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+h2,
+p {
+  margin: 0;
+}
+
+h2 {
+  font-size: 14px;
+}
+
+button {
+  padding: 5px 10px;
+  border: 1px solid #4a4a52;
+  border-radius: 8px;
+  background: #2c2c32;
+  color: #fff;
+  font: inherit;
+  cursor: pointer;
+}
+
+button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+button:focus-visible,
+input:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid #9b8cff;
+  outline-offset: 2px;
+}
+
+.primary {
+  border-color: #6b4de6;
+  background: #6b4de6;
+}
+
+.hint,
+.count,
+.empty,
+details {
+  color: #a8a8b0;
+  font-size: 12px;
+}
+
+ul {
+  flex: 1 1 auto;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+li {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 0;
+  border-top: 1px solid #34343a;
+}
+
+label {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+label span,
+details p {
+  max-height: 96px;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+textarea {
+  box-sizing: border-box;
+  width: 100%;
+  border: 1px solid #4a4a52;
+  border-radius: 8px;
+  background: #151518;
+  color: #fff;
+  font: inherit;
+  resize: vertical;
+}
