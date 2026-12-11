@@ -1,0 +1,167 @@
+// 저장·표시·패널·삽입·방 분리 확인. 도우미는 browser.js에 있다.
+module.exports = async function checks(t) {
+  const { check, send, sleep, frame, top, evalIn, page, panel, mouse, rect, drag, clickAt, clickFrame, clickPanel, q, byText, text, memories, selected, goto, dialog } = t;
+
+  await goto('https://zeta-ai.io/ko/rooms/room-aaaa');
+  check('panel visible on wide room page', await panel(`!host.hidden && !${q('aside')}.hidden`));
+  check('stylesheet loaded', (await panel(`getComputedStyle(${q('aside')}).position`)) === 'fixed');
+  const aside = await rect(panel, q('aside'));
+  const iframeRect = await rect((e) => evalIn(top(), e), `document.querySelector('iframe')`);
+  check('panel does not overlap chat iframe', aside.l >= iframeRect.r, JSON.stringify({ aside, iframeRect }));
+  check('page scripts cannot read the shadow root', await evalIn(top(), `[...document.documentElement.children].every((el)=>!el.shadowRoot)`));
+  check('empty state guide', (await text('.empty')) === '대화에서 기억하고 싶은 대사를 클릭해 보세요.');
+  const saved = async () => (await memories('room-aaaa')).map((m) => m.text);
+  const clickText = async (selector) => { const r = await rect(page, `document.querySelector('${selector}')`); await clickAt(frame(), { x: r.l + 12, y: r.y }); };
+  const toastText = () => page(`document.querySelector('.story-anchor-toast').textContent`);
+  const marked = () => page(`[...document.querySelectorAll('[data-story-anchor-saved]')].map((e)=>e.id).sort().join()`);
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const speech = 'Hana: I hid the ring. Nobody else knows.\nDo not ever tell.';
+
+  await clickText('#s1');
+  check('dialogue click: one memory with all dialogue, narration excluded, lines kept', same(await saved(), [speech]), JSON.stringify(await saved()));
+  check('highlight covers the dialogue paragraphs only', (await marked()) === 's1,s2', await marked());
+  await clickText('#s2');
+  check('other dialogue paragraph of same bubble: same memory, removed', same(await saved(), []) && (await marked()) === '', JSON.stringify(await saved()));
+  await clickText('#em');
+  check('narration click saves only that paragraph', same(await saved(), ['Hana: Her hand shook.']) && (await marked()) === 'n2', JSON.stringify(await saved()));
+  await clickText('#s1');
+  check('dialogue and narration are independent', same(await saved(), ['Hana: Her hand shook.', speech]) && (await marked()) === 'n2,s1,s2', JSON.stringify(await saved()));
+  await clickText('#s1');
+  check('removing dialogue keeps narration', same(await saved(), ['Hana: Her hand shook.']));
+  await clickText('#plain');
+  check('plain bubble (no <p>), other speaker, newlines kept', (await saved()).includes('Minsu: I saw it.\nAll of it.') && (await marked()) === 'n2,plain', JSON.stringify(await saved()));
+  await clickText('#user');
+  check('user message', (await saved()).includes('나: I will keep the promise.'), JSON.stringify(await saved()));
+  await clickText('#sent');
+  check('sent message: memory block is not saved again', (await saved()).includes('나: What I really said.'), JSON.stringify(await saved()));
+  await clickText('#narr');
+  check('narrator-only message, no name', (await saved()).includes('The sun was setting.'), JSON.stringify(await saved()));
+
+  let count = (await saved()).length;
+  await clickText('.caption1'); await clickText('#saved'); await clickFrame('#arrow'); await clickFrame('textarea'); await clickFrame('#send');
+  const gap = await rect(page, `document.getElementById('message-1')`);
+  await clickAt(frame(), { x: gap.l + 3, y: gap.t + 3 });
+  check('name, gap, preview, buttons, composer save nothing', (await saved()).length === count, JSON.stringify(await saved()));
+  check('candidate button still works', (await page('arrow')) === 1);
+  await drag('#gesture');
+  check('long drag on latest: zeta gesture unchanged, nothing saved', (await page('deleted')) === 1 && (await saved()).length === count);
+  await drag('#s1');
+  check('drag-select (copy) saves nothing and still selects', (await saved()).length === count && (await selected()).length > 0);
+  await clickText('#gesture');
+  check('latest reply (no message id) saved', (await saved()).includes('Hana: The latest reply with swipe gesture.') && (await page('deleted')) === 1, JSON.stringify(await saved()));
+  const pt = await rect(page, `document.getElementById('s1')`);
+  for (const n of [1, 2]) for (const type of ['mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', { type, x: pt.l + 12, y: pt.y, button: 'left', clickCount: n }, frame());
+  await sleep(600);
+  check('double click toggles once', (await saved()).includes(speech), JSON.stringify(await saved()));
+
+  await page(`(()=>{const p=document.getElementById('gesture');p.replaceWith(p.cloneNode(true))})()`);
+  await page(`document.getElementById('gesture').removeAttribute('data-story-anchor-saved');document.getElementById('gesture').append('')`); await sleep(500);
+  check('re-rendered bubble is marked again', (await marked()).includes('gesture'), await marked());
+  count = (await saved()).length;
+  await page(`document.getElementById('gesture').textContent='A regenerated candidate.'`); await sleep(500);
+  check('regenerated text: not marked, old memory kept', !(await marked()).includes('gesture') && (await saved()).length === count, await marked());
+
+  await panel(`(async()=>{const m=await loadMemories('room-aaaa');const t=m.find((x)=>x.sourceText.startsWith('Minsu'));await updateMemory('room-aaaa',t.id,{text:'Minsu: edited'})})()`); await sleep(500);
+  await clickText('#plain');
+  check('edited memory is not removed by a click', (await saved()).includes('Minsu: edited') && (await toastText()).includes('편집한 기억'), await toastText());
+  await panel(`(async()=>{await saveMemories('room-aaaa',[{id:'old',sourceText:'old sentence.',text:'old sentence.',active:true,createdAt:1}])})()`); await sleep(500);
+  await clickText('#s1');
+  check('memories from the old version are kept', same(await saved(), ['old sentence.', speech]), JSON.stringify(await saved()));
+  const ctx = await panel(`(async()=>buildContext(await loadMemories('room-aaaa')))()`);
+  check('context keeps dialogue line breaks', ctx.includes('- Hana: I hid the ring. Nobody else knows.\n  Do not ever tell.'), ctx);
+
+  await panel(`chrome.storage.local.set({'room:room-aaaa':[]})`); await sleep(400);
+  check('highlight cleared when memories are removed', (await marked()) === '', await marked());
+  await clickText('#s1'); await clickText('#user'); await clickText('#narr');
+
+  await clickPanel(byText('닫기'));
+  check('close panel', await panel(`${q('aside')}.hidden && !${q('.launcher')}.hidden`));
+  await clickPanel(q('.launcher'));
+  check('launcher reopens panel', await panel(`!${q('aside')}.hidden`));
+  await panel(`chrome.storage.local.set({'room:room-aaaa':[]})`); await sleep(200);
+  await clickText('#s1'); await clickText('#user'); await clickText('#gesture');
+
+  await clickPanel(q('li input[type=checkbox]'));
+  check('deactivate', (await memories('room-aaaa'))[0].active === false && (await text('.count')) === '저장 3개 · 선택 2개', await text('.count'));
+  await clickPanel(q('li input[type=checkbox]'));
+  check('activate', (await memories('room-aaaa'))[0].active === true);
+  const original = (await memories('room-aaaa'))[0].text;
+  await clickPanel(byText('편집'));
+  await panel(`(()=>{const a=${q('textarea')};a.value='edited memory';a.dispatchEvent(new Event('input'))})()`);
+  await clickPanel(byText('저장'));
+  const first = (await memories('room-aaaa'))[0];
+  check('edit keeps original sourceText', first.text === 'edited memory' && first.sourceText === original, JSON.stringify(first));
+  check('edited item shows original', await panel(`${q('details p')}.textContent === ${JSON.stringify(original)}`));
+  await clickPanel(byText('편집'));
+  await panel(`(()=>{const a=${q('textarea')};a.value='   ';a.dispatchEvent(new Event('input'))})()`);
+  await clickPanel(byText('저장'));
+  check('empty edit rejected', (await memories('room-aaaa'))[0].text === 'edited memory' && (await text('.status')).includes('비어'));
+  await clickPanel(byText('취소'));
+  dialog.accept = false; await clickPanel(byText('삭제'));
+  check('delete cancelled keeps memory', (await memories('room-aaaa')).length === 3);
+  dialog.accept = true; await clickPanel(byText('삭제'));
+  check('delete removes memory', (await memories('room-aaaa')).length === 2 && (await text('.count')) === '저장 2개 · 선택 2개', await text('.count'));
+
+  const value = () => page(`document.querySelector('textarea').value`);
+  const setValue = (v) => page(`document.querySelector('textarea').value=${JSON.stringify(v)}`);
+  const caret = () => page(`(()=>{const a=document.querySelector('textarea');return [a.selectionStart,a.selectionEnd,a.value.length,document.activeElement===a,document.hasFocus()]})()`);
+  const typeNow = async (t) => { await send('Input.insertText', { text: t }, top()); await sleep(300); };
+  const block = await panel(`(async()=>buildContext(await loadMemories('room-aaaa')))()`);
+  const head = block + '\n\n[나의 행동 및 대사]\n\n';
+
+  await setValue('');
+  await clickPanel(q('.primary'));
+  check('empty composer: exact format', (await value()) === head, JSON.stringify(await value()));
+  let c = await caret();
+  check('composer focused, cursor at end', c[0] === c[2] && c[1] === c[2] && c[3] && c[4], JSON.stringify(c));
+  check('composer scrolled to the cursor', await page(`(()=>{const a=document.querySelector('textarea');return a.scrollTop+a.clientHeight>=a.scrollHeight-1})()`));
+  await typeNow('hello');
+  check('typing right away (no click) lands under the separator', (await value()) === head + 'hello', JSON.stringify(await value()));
+  check('app state includes typed text', (await page('appState')) === head + 'hello');
+  await clickPanel(q('.primary'));
+  check('repeat insert: no duplicate, text kept', (await value()) === head + 'hello' && (await text('.status')).includes('이미'), JSON.stringify(await value()));
+  await typeNow('!');
+  check('after repeat insert, typing continues at the end', (await value()) === head + 'hello!', JSON.stringify(await value()));
+
+  await setValue('line one\nline two');
+  await clickPanel(q('.primary'));
+  check('existing text kept below the separator', (await value()) === head + 'line one\nline two', JSON.stringify(await value()));
+  await typeNow('?');
+  check('cursor at end of existing text', (await value()) === head + 'line one\nline two?');
+  check('app state receives change', (await page('appState')) === head + 'line one\nline two?');
+  check('nothing sent', (await page('sent')) === 0);
+  check('panel shows insert result', (await text('.status')).includes('입력창에 넣었'), await text('.status'));
+  const edited = head.replace('- ', '- edited by user: ') + 'x';
+  await setValue(edited);
+  await clickPanel(q('.primary'));
+  check('user edits inside the block are not touched', (await value()) === edited);
+  await setValue('[나의 행동 및 대사]\n\nkept');
+  await clickPanel(q('.primary'));
+  check('separator left alone: only block added', (await value()) === block + '\n\n[나의 행동 및 대사]\n\nkept', JSON.stringify(await value()));
+  await setValue('y'.repeat(5000 - head.length));
+  await clickPanel(q('.primary'));
+  check('exactly 5000 chars is inserted', (await page(`document.querySelector('textarea').value.length`)) === 5000);
+  await setValue('y'.repeat(5001 - head.length));
+  await clickPanel(q('.primary'));
+  check('5001 chars is rejected', (await page(`document.querySelector('textarea').value.length`)) === 5001 - head.length && (await text('.status')).includes('제한'));
+  await page(`document.querySelector('textarea').value='x'.repeat(4990)`);
+  await clickPanel(q('.primary'));
+  check('over limit not inserted', (await page(`document.querySelector('textarea').value.length`)) === 4990 && (await text('.status')).includes('제한'));
+  await page(`document.querySelector('[data-testid="composer-input-box"]').remove()`);
+  await clickPanel(q('.primary'));
+  check('no composer: clipboard fallback with notice', (await text('.status')).includes('클립보드에 복사'), await text('.status'));
+  check('clipboard has the same format', (await evalIn(top(), 'navigator.clipboard.readText()')).replace(/\r/g, '') === head);
+
+  await evalIn(top(), `history.pushState({},'','/ko/rooms/room-bbbb');mountFrame()`); await sleep(1800);
+  check('new room: empty panel', (await text('.count')) === '저장 0개 · 선택 0개');
+  await clickText('#s1');
+  check('rooms isolated', (await memories('room-bbbb')).length === 1 && (await memories('room-aaaa')).length === 2);
+  await goto('https://zeta-ai.io/ko/rooms/room-aaaa');
+  check('memories survive reload', (await text('.count')) === '저장 2개 · 선택 2개', await text('.count'));
+  await evalIn(top(), `history.pushState({},'','/ko/rooms')`); await sleep(800);
+  check('non-room URL hides panel', await panel('host.hidden && getComputedStyle(host).display === "none"'));
+  await send('Emulation.setDeviceMetricsOverride', { width: 800, height: 800, deviceScaleFactor: 1, mobile: false }, top());
+  await goto('https://zeta-ai.io/ko/rooms/room-aaaa');
+  check('narrow window: starts collapsed to launcher', await panel(`${q('aside')}.hidden && !${q('.launcher')}.hidden`));
+
+};

@@ -1,0 +1,34 @@
+<!doctype html><html class="scene-web"><meta charset="utf-8"><title>fixture frame</title>
+<!-- 제타가 아니다. 공개 코드에서 확인한 DOM 구조를 흉내 낸 테스트용 페이지이며, 대화는 지어낸 것이다. -->
+<style>
+html{user-select:none} html.scene-web{user-select:auto} textarea{user-select:text}
+body{margin:0;font:16px/24px sans-serif;background:#151516;color:#fff}
+[role=log]{display:flex;flex-direction:column-reverse;height:700px;overflow-y:auto}
+.m{padding:8px 16px;white-space:pre;flex:none}
+</style><body>
+<div role="log" id="live">
+  <div class="m"><button id="arrow">next candidate</button></div>
+  <div class="m"><div class="chat"><p id="narr"><em>The sun was setting.</em></p></div></div>
+  <div class="m" id="swipe"><div class="flex min-w-0 flex-col gap-1"><div class="flex min-w-0 flex-row"><span class="min-w-0 caption1">Hana</span></div><div class="relative"><div class="chat"><p id="gesture">The latest reply with swipe gesture.</p></div></div></div></div>
+  <div class="m" id="message-3"><div class="flex min-w-0 flex-col items-end gap-1"><div class="relative"><div class="chat"><p>[스토리 설정 참고]</p><ul><li>old memory</li></ul><p>[나의 행동 및 대사]</p><p id="sent">What I really said.</p></div></div></div></div>
+  <div class="m" id="message-2"><div class="flex min-w-0 flex-col items-end gap-1"><div class="relative"><div class="chat" id="user">I will keep the promise.</div></div></div></div>
+  <div class="m" id="message-1"><div class="flex min-w-0 flex-col gap-1"><div class="flex min-w-0 flex-row"><span class="min-w-0 caption1">Hana</span></div><div class="relative"><div class="chat"><p id="n1"><em>She looked away.</em></p><p id="s1">I hid the ring. Nobody else knows.</p><p id="n2"><em id="em">Her hand shook.</em></p><p id="s2">Do not <em>ever</em> tell.</p></div></div></div><div class="flex min-w-0 flex-col gap-1"><div class="flex min-w-0 flex-row"><span class="min-w-0 caption1">Minsu</span></div><div class="relative"><div class="chat" id="plain">I saw it.
+All of it.</div></div></div></div>
+</div>
+<div role="log" data-testid="saved-room-messages"><div class="m" id="message-9"><div class="chat"><p id="saved">Text from another saved room.</p></div></div></div>
+<div data-testid="composer-input-box"><textarea name="message" maxlength="5000" rows="6" cols="50"></textarea></div>
+<button data-testid="chat-send-button" id="send">send</button>
+<script>
+for (let i = 0; i < 20; i++) document.getElementById('live').insertAdjacentHTML('beforeend', `<div class="m">older filler ${i}</div>`);
+const input = document.querySelector('textarea');
+const proto = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value');
+window.tracked = ''; window.appState = ''; window.sent = 0; window.deleted = 0; window.arrow = 0;
+Object.defineProperty(input, 'value', { get() { return proto.get.call(this); }, set(v) { window.tracked = v; proto.set.call(this, v); } });
+input.addEventListener('input', () => { if (input.value !== window.tracked) { window.tracked = input.value; window.appState = input.value; } });
+document.getElementById('send').addEventListener('click', () => window.sent++);
+document.getElementById('arrow').addEventListener('click', () => window.arrow++);
+// swipe-to-delete emulation: cancels pointerdown default, deletes after a long rightward drag
+let startX = null;
+document.getElementById('swipe').addEventListener('pointerdown', (e) => { e.preventDefault(); startX = e.clientX; });
+window.addEventListener('pointerup', (e) => { if (startX !== null && e.clientX - startX >= 138) window.deleted++; startX = null; });
+</script>

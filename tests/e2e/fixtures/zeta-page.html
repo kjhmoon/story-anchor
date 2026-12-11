@@ -1,0 +1,15 @@
+<!doctype html><meta charset="utf-8"><title>fixture top</title>
+<!-- 제타가 아니다. 상위 페이지(zeta-ai.io)의 iframe 배치만 흉내 낸 테스트용 페이지다. --><body style="margin:0;background:#000">
+<script>
+function mountFrame() {
+  document.querySelector('iframe')?.remove();
+  const f = document.createElement('iframe');
+  f.setAttribute('sandbox', 'allow-scripts allow-same-origin');
+  f.setAttribute('allow', 'clipboard-write');
+  f.setAttribute('referrerpolicy', 'no-referrer');
+  f.style.cssText = 'width:480px;height:900px;border:0;display:block;margin:0 auto';
+  f.src = 'https://frame.pingpong.ai/v2/index.html#run=1&host=https%3A%2F%2Fzeta-ai.io';
+  document.body.appendChild(f);
+}
+mountFrame();
+</script>
